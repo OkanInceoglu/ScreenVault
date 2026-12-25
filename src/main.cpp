@@ -1,54 +1,67 @@
 #include <algorithm>
+#include <cctype>
 #include <cstddef>
 #include <exception>
 #include <iostream>
-#include <limits>
 #include <string>
 #include <vector>
 
-#include "Exceptions.h"
 #include "Monitor.h"
 #include "TVSet.h"
 #include "Utils.h"
 
 namespace {
 
-void clearInputBuffer() {
-    std::cin.clear();
-    std::cin.ignore(std::numeric_limits<std::streamsize>::max(), '\n');
-}
+std::string trim(const std::string& text) {
+    const auto start = std::find_if_not(text.begin(), text.end(), [](unsigned char ch) {
+        return std::isspace(ch);
+    });
+    const auto end = std::find_if_not(text.rbegin(), text.rend(), [](unsigned char ch) {
+        return std::isspace(ch);
+    }).base();
 
-int readInt(const std::string& prompt) {
-    int value = 0;
-    while (true) {
-        std::cout << prompt;
-        if (std::cin >> value) {
-            clearInputBuffer();
-            return value;
-        }
-        clearInputBuffer();
-        std::cout << "Invalid input. Please enter a valid whole number.\n";
-    }
-}
-
-double readDouble(const std::string& prompt) {
-    double value = 0.0;
-    while (true) {
-        std::cout << prompt;
-        if (std::cin >> value) {
-            clearInputBuffer();
-            return value;
-        }
-        clearInputBuffer();
-        std::cout << "Invalid input. Please enter a valid decimal number.\n";
-    }
+    return (start < end) ? std::string(start, end) : std::string{};
 }
 
 std::string readLine(const std::string& prompt) {
     std::string line;
     std::cout << prompt;
     std::getline(std::cin, line);
-    return line;
+    return trim(line);
+}
+
+int readInt(const std::string& prompt) {
+    while (true) {
+        const std::string input = readLine(prompt);
+        try {
+            std::size_t pos = 0;
+            const int value = std::stoi(input, &pos);
+            if (pos == input.size()) {
+                return value;
+            }
+        } catch (const std::exception&) {
+        }
+        std::cout << "Invalid input. Please enter a valid whole number.\n";
+    }
+}
+
+double readDouble(const std::string& prompt) {
+    while (true) {
+        const std::string input = readLine(prompt);
+        try {
+            std::size_t pos = 0;
+            const double value = std::stod(input, &pos);
+            if (pos == input.size()) {
+                return value;
+            }
+        } catch (const std::exception&) {
+        }
+        std::cout << "Invalid input. Please enter a valid decimal number.\n";
+    }
+}
+
+bool isValidIndex(int index, std::size_t size) {
+    return index >= 0 && static_cast<std::size_t>(index) < size;
 }
 
 void printMonitors(const std::vector<Monitor>& monitors, const std::string& title) {
@@ -111,16 +124,17 @@ void handleAdjustPrice(std::vector<Monitor>& inventory) {
 
     printMonitors(inventory, "Select a Monitor");
     const int index = readInt("Enter monitor index: ");
-    if (index < 0 || static_cast<std::size_t>(index) >= inventory.size()) {
+    if (!isValidIndex(index, inventory.size())) {
         std::cout << "Invalid selection.\n\n";
         return;
     }
 
     const int delta = readInt("Amount to add (use negative for discount, e.g. -50): ");
+    Monitor& selected = inventory[static_cast<std::size_t>(index)];
     if (delta >= 0) {
-        inventory[static_cast<std::size_t>(index)] += delta;
+        selected += delta;
     } else {
-        inventory[static_cast<std::size_t>(index)] -= (-delta);
+        selected -= (-delta);
     }
 
     std::sort(inventory.begin(), inventory.end());
@@ -138,11 +152,9 @@ void handleCompareMonitors(const std::vector<Monitor>& inventory) {
     const int i2 = readInt("Second monitor index: ");
     const int i3 = readInt("Third monitor index: ");
 
-    const auto isValid = [&](int idx) {
-        return idx >= 0 && static_cast<std::size_t>(idx) < inventory.size();
-    };
-
-    if (!isValid(i1) || !isValid(i2) || !isValid(i3)) {
+    if (!isValidIndex(i1, inventory.size()) ||
+        !isValidIndex(i2, inventory.size()) ||
+        !isValidIndex(i3, inventory.size())) {
         std::cout << "Invalid selection.\n\n";
         return;
     }
@@ -205,7 +217,7 @@ void seedCatalog(std::vector<Monitor>& inventory, std::vector<TVSet>& tvInventor
     tvInventory.emplace_back("Sony Bravia XR", 122, 71, 1100, 2160);
 }
 
-}
+}  // namespace
 
 int main() {
     std::vector<Monitor> inventory;
