@@ -1,6 +1,26 @@
-build/
+# Compiled executables and object files
 *.exe
 *.out
 *.o
+*.obj
+*.dll
+*.so
+*.dylib
+
+# CMake / Build directories
+build/
+cmake-build-debug/
+cmake-build-release/
+CMakeFiles/
+CMakeCache.txt
+Makefile
+cmake_install.cmake
+
+# IDE / Editor folders
 .vscode/
+.vs/
 .idea/
+
+# OS generated files
+Thumbs.db
+.DS_Store
