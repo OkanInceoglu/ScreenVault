@@ -5,6 +5,7 @@
 #include <iostream>
 #include <string>
 #include <vector>
+#include <cmath>
 
 #include "InventoryService.h"
 #include "Utils.h"
@@ -67,7 +68,7 @@ bool readDoubleSafe(const std::string& prompt, double& value) {
         try {
             std::size_t pos = 0;
             const double parsed = std::stod(input, &pos);
-            if (pos == input.size()) {
+            if (pos == input.size() && std::isfinite(parsed)) {
                 value = parsed;
                 return true;
             }

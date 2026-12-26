@@ -1,3 +1,5 @@
+#include <limits>
+
 #include "InventoryService.h"
 
 #include <algorithm>
@@ -67,6 +69,8 @@ void InventoryService::adjustMonitorPrice(std::size_t index, int delta) {
     }
     if (delta >= 0) {
         monitors[index] += delta;
+    } else if (delta == std::numeric_limits<int>::min()) {
+        throw std::overflow_error("Discount amount exceeds integer limit.");
     } else {
         monitors[index] -= (-delta);
     }
