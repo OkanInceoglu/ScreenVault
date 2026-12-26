@@ -30,4 +30,17 @@ public:
     }
 };
 
+class InvalidPriceException : public std::exception {
+private:
+    std::string message;
+
+public:
+    explicit InvalidPriceException(const std::string& msg)
+        : message("Invalid Price Error: " + msg) {}
+
+    const char* what() const noexcept override {
+        return message.c_str();
+    }
+};
+
 #endif
