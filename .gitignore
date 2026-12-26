@@ -24,3 +24,9 @@ cmake_install.cmake
 # OS generated files
 Thumbs.db
 .DS_Store
+
+inventory.csv
+inventory.csv.bak
+tests_runner.exe
+ScreenVault.exe
+

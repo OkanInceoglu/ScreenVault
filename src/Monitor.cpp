@@ -1,6 +1,9 @@
 #include "Monitor.h"
 #include "Exceptions.h"
 
+#include <limits>
+#include <stdexcept>
+
 Monitor::Monitor(const std::string& model, int widthCm, int heightCm, int price)
     : model(model), widthCm(widthCm), heightCm(heightCm), price(price) {
     if (model.empty()) {
@@ -8,6 +11,12 @@ Monitor::Monitor(const std::string& model, int widthCm, int heightCm, int price)
     }
     if (widthCm < 0 || heightCm < 0) {
         throw InvalidDimensionException("Monitor width and height cannot be negative.");
+    }
+    if (widthCm > 0 && heightCm > std::numeric_limits<int>::max() / widthCm) {
+        throw std::overflow_error("Monitor screen area (width * height) exceeds integer limit.");
+    }
+    if (price < 0) {
+        throw InvalidPriceException("Monitor price cannot be negative.");
     }
 }
 
@@ -28,14 +37,23 @@ int Monitor::getPrice() const {
 }
 
 void Monitor::operator+=(int extra) {
+    if (extra < 0) {
+        throw InvalidPriceException("Price increase amount cannot be negative.");
+    }
+    if (extra > std::numeric_limits<int>::max() - price) {
+        throw std::overflow_error("Price increase would cause integer overflow.");
+    }
     price += extra;
 }
 
 void Monitor::operator-=(int extra) {
-    price -= extra;
-    if (price < 0) {
-        price = 0;
+    if (extra < 0) {
+        throw InvalidPriceException("Discount amount cannot be negative.");
     }
+    if (extra > price) {
+        throw InvalidPriceException("Discount cannot reduce price below zero.");
+    }
+    price -= extra;
 }
 
 bool Monitor::operator<(const Monitor& other) const {
@@ -49,7 +67,7 @@ bool Monitor::operator>(const Monitor& other) const {
 Monitor::operator std::string() const {
     return "Model: " + model +
            " | Size: " + std::to_string(widthCm) + "x" + std::to_string(heightCm) + " cm" +
-           " | Area: " + std::to_string(widthCm * heightCm) + " cm^2" +
+           " | Area: " + std::to_string(static_cast<int>(*this)) + " cm^2" +
            " | Price: $" + std::to_string(price);
 }
 

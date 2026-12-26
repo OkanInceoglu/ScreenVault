@@ -6,11 +6,12 @@
 #include <string>
 #include <vector>
 
-#include "Monitor.h"
-#include "TVSet.h"
+#include "InventoryService.h"
 #include "Utils.h"
 
 namespace {
+
+constexpr const char* kInventoryFile = "inventory.csv";
 
 std::string trim(const std::string& text) {
     const auto start = std::find_if_not(text.begin(), text.end(), [](unsigned char ch) {
@@ -19,25 +20,37 @@ std::string trim(const std::string& text) {
     const auto end = std::find_if_not(text.rbegin(), text.rend(), [](unsigned char ch) {
         return std::isspace(ch);
     }).base();
-
     return (start < end) ? std::string(start, end) : std::string{};
 }
 
-std::string readLine(const std::string& prompt) {
-    std::string line;
-    std::cout << prompt;
-    std::getline(std::cin, line);
-    return trim(line);
+std::string toLower(std::string text) {
+    std::transform(text.begin(), text.end(), text.begin(), [](unsigned char ch) {
+        return static_cast<char>(std::tolower(ch));
+    });
+    return text;
 }
 
-int readInt(const std::string& prompt) {
+bool readLineSafe(const std::string& prompt, std::string& out) {
+    std::cout << prompt;
+    if (!std::getline(std::cin, out)) {
+        return false;  // EOF (Ctrl+Z / Ctrl+D) detected
+    }
+    out = trim(out);
+    return true;
+}
+
+bool readIntSafe(const std::string& prompt, int& value) {
+    std::string input;
     while (true) {
-        const std::string input = readLine(prompt);
+        if (!readLineSafe(prompt, input)) {
+            return false;
+        }
         try {
             std::size_t pos = 0;
-            const int value = std::stoi(input, &pos);
+            const int parsed = std::stoi(input, &pos);
             if (pos == input.size()) {
-                return value;
+                value = parsed;
+                return true;
             }
         } catch (const std::exception&) {
         }
@@ -45,14 +58,18 @@ int readInt(const std::string& prompt) {
     }
 }
 
-double readDouble(const std::string& prompt) {
+bool readDoubleSafe(const std::string& prompt, double& value) {
+    std::string input;
     while (true) {
-        const std::string input = readLine(prompt);
+        if (!readLineSafe(prompt, input)) {
+            return false;
+        }
         try {
             std::size_t pos = 0;
-            const double value = std::stod(input, &pos);
+            const double parsed = std::stod(input, &pos);
             if (pos == input.size()) {
-                return value;
+                value = parsed;
+                return true;
             }
         } catch (const std::exception&) {
         }
@@ -89,7 +106,7 @@ void printTVSets(const std::vector<TVSet>& tvSets) {
 }
 
 void printMenu() {
-    std::cout << "=== ScreenVault - Monitor & TV Manager ===\n"
+    std::cout << "=== ScreenVault v1.1 - Monitor & TV Manager ===\n"
               << "1. View all monitors\n"
               << "2. Add a new monitor\n"
               << "3. Update monitor price (increase / discount)\n"
@@ -99,173 +116,239 @@ void printMenu() {
               << "7. Compare 3 monitors by price\n"
               << "8. Compare 3 numbers (prices or sizes)\n"
               << "9. View / Add TV sets\n"
-              << "0. Exit\n";
-}
-
-void handleAddMonitor(std::vector<Monitor>& inventory) {
-    const std::string model = readLine("Model name: ");
-    const int width = readInt("Width (cm): ");
-    const int height = readInt("Height (cm): ");
-    const int price = readInt("Price ($): ");
-
-    try {
-        inventory.emplace_back(model, width, height, price);
-        std::cout << "Monitor added to the catalog.\n\n";
-    } catch (const std::exception& e) {
-        std::cout << "Could not add monitor -> " << e.what() << "\n\n";
-    }
-}
-
-void handleAdjustPrice(std::vector<Monitor>& inventory) {
-    if (inventory.empty()) {
-        std::cout << "No monitors available to update.\n\n";
-        return;
-    }
-
-    printMonitors(inventory, "Select a Monitor");
-    const int index = readInt("Enter monitor index: ");
-    if (!isValidIndex(index, inventory.size())) {
-        std::cout << "Invalid selection.\n\n";
-        return;
-    }
-
-    const int delta = readInt("Amount to add (use negative for discount, e.g. -50): ");
-    Monitor& selected = inventory[static_cast<std::size_t>(index)];
-    if (delta >= 0) {
-        selected += delta;
-    } else {
-        selected -= (-delta);
-    }
-
-    std::sort(inventory.begin(), inventory.end());
-    printMonitors(inventory, "Updated Catalog (Sorted Low to High)");
-}
-
-void handleCompareMonitors(const std::vector<Monitor>& inventory) {
-    if (inventory.size() < 3) {
-        std::cout << "You need at least 3 monitors to compare.\n\n";
-        return;
-    }
-
-    printMonitors(inventory, "Select 3 Monitors to Compare");
-    const int i1 = readInt("First monitor index: ");
-    const int i2 = readInt("Second monitor index: ");
-    const int i3 = readInt("Third monitor index: ");
-
-    if (!isValidIndex(i1, inventory.size()) ||
-        !isValidIndex(i2, inventory.size()) ||
-        !isValidIndex(i3, inventory.size())) {
-        std::cout << "Invalid selection.\n\n";
-        return;
-    }
-
-    std::cout << "\n";
-    compareTopThree(
-        inventory[static_cast<std::size_t>(i1)],
-        inventory[static_cast<std::size_t>(i2)],
-        inventory[static_cast<std::size_t>(i3)]
-    );
-}
-
-void handleCompareNumbers() {
-    const int type = readInt("\nCompare (1 = Whole numbers, 2 = Decimals): ");
-    if (type == 1) {
-        const int a = readInt("First number: ");
-        const int b = readInt("Second number: ");
-        const int c = readInt("Third number: ");
-        std::cout << "\n";
-        compareTopThree(a, b, c);
-    } else if (type == 2) {
-        const double a = readDouble("First number: ");
-        const double b = readDouble("Second number: ");
-        const double c = readDouble("Third number: ");
-        std::cout << "\n";
-        compareTopThree(a, b, c);
-    } else {
-        std::cout << "Invalid selection.\n\n";
-    }
-}
-
-void handleTVSection(std::vector<TVSet>& tvInventory) {
-    printTVSets(tvInventory);
-    const int addOption = readInt("Add a new TV? (1 = Yes, 0 = No): ");
-    if (addOption != 1) {
-        std::cout << "\n";
-        return;
-    }
-
-    const std::string model = readLine("TV model name: ");
-    const int width = readInt("Width (cm): ");
-    const int height = readInt("Height (cm): ");
-    const int price = readInt("Price ($): ");
-    const int resolution = readInt("Vertical resolution (e.g. 1080, 2160): ");
-
-    try {
-        tvInventory.emplace_back(model, width, height, price, resolution);
-        std::cout << "TV added to the catalog.\n\n";
-    } catch (const std::exception& e) {
-        std::cout << "Could not add TV -> " << e.what() << "\n\n";
-    }
-}
-
-void seedCatalog(std::vector<Monitor>& inventory, std::vector<TVSet>& tvInventory) {
-    inventory.emplace_back("Dell UltraSharp U2723QE", 61, 36, 580);
-    inventory.emplace_back("LG UltraGear 27GP850", 61, 37, 420);
-    inventory.emplace_back("Samsung Odyssey G5", 71, 42, 310);
-    inventory.emplace_back("ASUS ProArt PA248QV", 53, 32, 240);
-
-    tvInventory.emplace_back("Sony Bravia XR", 122, 71, 1100, 2160);
+              << "10. Search monitor by model\n"
+              << "11. Delete a monitor\n"
+              << "0. Exit (auto-saves to CSV)\n";
 }
 
 }  // namespace
 
 int main() {
-    std::vector<Monitor> inventory;
-    std::vector<TVSet> tvInventory;
-    seedCatalog(inventory, tvInventory);
+    InventoryService service;
+
+    if (service.loadFromCSV(kInventoryFile)) {
+        std::cout << "Loaded catalog from " << kInventoryFile << ".\n\n";
+    } else {
+        service.seedDefaults();
+        service.saveToCSV(kInventoryFile);
+        std::cout << "Created new catalog in " << kInventoryFile << ".\n\n";
+    }
 
     int choice = -1;
     while (choice != 0) {
         printMenu();
-        choice = readInt("Choose an option: ");
+        if (!readIntSafe("Choose an option: ", choice)) {
+            std::cout << "\nEOF detected. Saving catalog and exiting...\n";
+            service.saveToCSV(kInventoryFile);
+            break;
+        }
 
         switch (choice) {
             case 1:
-                printMonitors(inventory, "Monitor Catalog");
+                printMonitors(service.getMonitors(), "Monitor Catalog");
                 break;
-            case 2:
-                handleAddMonitor(inventory);
+            case 2: {
+                std::string model;
+                int width = 0, height = 0, price = 0;
+                if (!readLineSafe("Model name: ", model) ||
+                    !readIntSafe("Width (cm): ", width) ||
+                    !readIntSafe("Height (cm): ", height) ||
+                    !readIntSafe("Price ($): ", price)) {
+                    std::cout << "\nInput cancelled (EOF).\n";
+                    choice = 0;
+                    break;
+                }
+                try {
+                    service.addMonitor(Monitor(model, width, height, price));
+                    service.saveToCSV(kInventoryFile);
+                    std::cout << "Monitor added and saved to " << kInventoryFile << ".\n\n";
+                } catch (const std::exception& e) {
+                    std::cout << "Could not add monitor -> " << e.what() << "\n\n";
+                }
                 break;
-            case 3:
-                handleAdjustPrice(inventory);
+            }
+            case 3: {
+                const auto& monitors = service.getMonitors();
+                if (monitors.empty()) {
+                    std::cout << "No monitors available to update.\n\n";
+                    break;
+                }
+                printMonitors(monitors, "Select a Monitor");
+                int index = 0, delta = 0;
+                if (!readIntSafe("Enter monitor index: ", index)) {
+                    choice = 0;
+                    break;
+                }
+                if (!isValidIndex(index, monitors.size())) {
+                    std::cout << "Invalid selection.\n\n";
+                    break;
+                }
+                if (!readIntSafe("Amount to add (use negative for discount, e.g. -50): ", delta)) {
+                    choice = 0;
+                    break;
+                }
+                try {
+                    service.adjustMonitorPrice(static_cast<std::size_t>(index), delta);
+                    service.sortByPriceAsc();
+                    service.saveToCSV(kInventoryFile);
+                    printMonitors(service.getMonitors(), "Updated Catalog (Sorted & Saved)");
+                } catch (const std::exception& e) {
+                    std::cout << "Could not update price -> " << e.what() << "\n\n";
+                }
                 break;
+            }
             case 4:
-                std::sort(inventory.begin(), inventory.end());
-                printMonitors(inventory, "Monitors by Price (Low to High)");
+                service.sortByPriceAsc();
+                printMonitors(service.getMonitors(), "Monitors by Price (Low to High)");
                 break;
             case 5:
-                std::sort(inventory.begin(), inventory.end(),
-                          [](const Monitor& a, const Monitor& b) { return a > b; });
-                printMonitors(inventory, "Monitors by Price (High to Low)");
+                service.sortByPriceDesc();
+                printMonitors(service.getMonitors(), "Monitors by Price (High to Low)");
                 break;
             case 6:
-                std::sort(inventory.begin(), inventory.end(),
-                          [](const Monitor& a, const Monitor& b) {
-                              return static_cast<int>(a) < static_cast<int>(b);
-                          });
-                printMonitors(inventory, "Monitors by Screen Size (Small to Large)");
+                service.sortByAreaAsc();
+                printMonitors(service.getMonitors(), "Monitors by Screen Size (Small to Large)");
                 break;
-            case 7:
-                handleCompareMonitors(inventory);
+            case 7: {
+                const auto& monitors = service.getMonitors();
+                if (monitors.size() < 3) {
+                    std::cout << "You need at least 3 monitors to compare.\n\n";
+                    break;
+                }
+                printMonitors(monitors, "Select 3 Monitors to Compare");
+                int i1 = 0, i2 = 0, i3 = 0;
+                if (!readIntSafe("First monitor index: ", i1) ||
+                    !readIntSafe("Second monitor index: ", i2) ||
+                    !readIntSafe("Third monitor index: ", i3)) {
+                    choice = 0;
+                    break;
+                }
+                if (!isValidIndex(i1, monitors.size()) ||
+                    !isValidIndex(i2, monitors.size()) ||
+                    !isValidIndex(i3, monitors.size())) {
+                    std::cout << "Invalid selection.\n\n";
+                    break;
+                }
+                std::cout << "\n";
+                compareTopThree(monitors[static_cast<std::size_t>(i1)],
+                                monitors[static_cast<std::size_t>(i2)],
+                                monitors[static_cast<std::size_t>(i3)]);
                 break;
-            case 8:
-                handleCompareNumbers();
+            }
+            case 8: {
+                int type = 0;
+                if (!readIntSafe("\nCompare (1 = Whole numbers, 2 = Decimals): ", type)) {
+                    choice = 0;
+                    break;
+                }
+                if (type == 1) {
+                    int a = 0, b = 0, c = 0;
+                    if (!readIntSafe("First number: ", a) ||
+                        !readIntSafe("Second number: ", b) ||
+                        !readIntSafe("Third number: ", c)) {
+                        choice = 0;
+                        break;
+                    }
+                    std::cout << "\n";
+                    compareTopThree(a, b, c);
+                } else if (type == 2) {
+                    double a = 0.0, b = 0.0, c = 0.0;
+                    if (!readDoubleSafe("First number: ", a) ||
+                        !readDoubleSafe("Second number: ", b) ||
+                        !readDoubleSafe("Third number: ", c)) {
+                        choice = 0;
+                        break;
+                    }
+                    std::cout << "\n";
+                    compareTopThree(a, b, c);
+                } else {
+                    std::cout << "Invalid selection.\n\n";
+                }
                 break;
-            case 9:
-                handleTVSection(tvInventory);
+            }
+            case 9: {
+                printTVSets(service.getTVSets());
+                int addOption = 0;
+                if (!readIntSafe("Add a new TV? (1 = Yes, 0 = No): ", addOption)) {
+                    choice = 0;
+                    break;
+                }
+                if (addOption != 1) {
+                    std::cout << "\n";
+                    break;
+                }
+                std::string model;
+                int width = 0, height = 0, price = 0, resolution = 0;
+                if (!readLineSafe("TV model name: ", model) ||
+                    !readIntSafe("Width (cm): ", width) ||
+                    !readIntSafe("Height (cm): ", height) ||
+                    !readIntSafe("Price ($): ", price) ||
+                    !readIntSafe("Vertical resolution (e.g. 1080, 2160): ", resolution)) {
+                    choice = 0;
+                    break;
+                }
+                try {
+                    service.addTVSet(TVSet(model, width, height, price, resolution));
+                    service.saveToCSV(kInventoryFile);
+                    std::cout << "TV added and saved to " << kInventoryFile << ".\n\n";
+                } catch (const std::exception& e) {
+                    std::cout << "Could not add TV -> " << e.what() << "\n\n";
+                }
                 break;
+            }
+            case 10: {
+                std::string keyword;
+                if (!readLineSafe("Enter model keyword to search: ", keyword)) {
+                    choice = 0;
+                    break;
+                }
+                const auto matches = service.searchMonitorsByModel(keyword);
+                const auto& monitors = service.getMonitors();
+                std::cout << "\n--- Search Results ---\n";
+                if (matches.empty()) {
+                    std::cout << "No monitors matched \"" << keyword << "\".\n";
+                } else {
+                    for (std::size_t idx : matches) {
+                        std::cout << "[" << idx << "] " << monitors[idx] << "\n";
+                    }
+                }
+                std::cout << "\n";
+                break;
+            }
+            case 11: {
+                const auto& monitors = service.getMonitors();
+                if (monitors.empty()) {
+                    std::cout << "No monitors available to delete.\n\n";
+                    break;
+                }
+                printMonitors(monitors, "Select a Monitor to Delete");
+                int index = 0;
+                if (!readIntSafe("Enter monitor index: ", index)) {
+                    choice = 0;
+                    break;
+                }
+                if (!isValidIndex(index, monitors.size())) {
+                    std::cout << "Invalid selection.\n\n";
+                    break;
+                }
+                std::string confirm;
+                if (!readLineSafe("Are you sure you want to delete this monitor? (y/n): ", confirm)) {
+                    choice = 0;
+                    break;
+                }
+                confirm = toLower(confirm);
+                if (confirm != "y" && confirm != "yes") {
+                    std::cout << "Deletion cancelled.\n\n";
+                    break;
+                }
+                service.deleteMonitor(static_cast<std::size_t>(index));
+                service.saveToCSV(kInventoryFile);
+                std::cout << "Monitor deleted and catalog saved.\n\n";
+                break;
+            }
             case 0:
-                std::cout << "Goodbye.\n";
+                service.saveToCSV(kInventoryFile);
+                std::cout << "Catalog saved. Goodbye.\n";
                 break;
             default:
                 std::cout << "Unknown option. Please try again.\n\n";
