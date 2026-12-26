@@ -8,6 +8,7 @@ on:
 
 jobs:
   build-and-test:
+    name: Linux - GCC Release
     runs-on: ubuntu-latest
 
     steps:
@@ -22,3 +23,20 @@ jobs:
 
       - name: Run Unit Tests
         run: ctest --test-dir build --output-on-failure
+
+  windows-msvc:
+    name: Windows - MSVC Release
+    runs-on: windows-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v5
+
+      - name: Configure CMake (MSVC x64)
+        run: cmake -S . -B build -A x64
+
+      - name: Build project and tests
+        run: cmake --build build --config Release
+
+      - name: Run Unit Tests
+        run: ctest --test-dir build -C Release --output-on-failure
